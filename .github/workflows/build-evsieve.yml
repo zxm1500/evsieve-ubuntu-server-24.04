@@ -1,0 +1,70 @@
+name: Build evsieve
+
+on:
+  workflow_dispatch:      # 手动触发
+  push:
+    branches: [ main ]   # 或者你想要的分支
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04   # 正是 Ubuntu Server 24.04
+    permissions:
+      contents: read
+      actions: write
+
+    steps:
+      # 1. 检出仓库（如果你只想编译源码，不需要检出也可以直接下载）
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. 安装系统依赖
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            cargo \
+            libevdev2 \
+            libevdev-dev \
+            wget \
+            tar \
+            curl \
+            pkg-config \
+            libclang-dev   # bindgen 需要的
+          # 确认 cargo 可用
+          cargo --version
+
+      # 3. （可选）安装 bindgen（如果你想重新生成 bindings）
+      - name: Install rust-bindgen
+        run: |
+          cargo install bindgen-cli
+
+      # 4. 下载并解压源码
+      - name: Download & extract evsieve source
+        run: |
+          wget https://github.com/KarsMulder/evsieve/archive/v1.4.0.tar.gz -O evsieve-1.4.0.tar.gz
+          tar -xzf evsieve-1.4.0.tar.gz
+          cd evsieve-1.4.0
+          pwd && ls -la
+
+      # 5. （可选）重新生成 bindings
+      - name: Regenerate bindings (optional)
+        if: false   # 改成 true 即可启用
+        run: |
+          cd evsieve-1.4.0
+          ./generate_bindings.sh
+
+      # 6. 编译 Release 版本
+      - name: Cargo build --release
+        run: |
+          cd evsieve-1.4.0
+          cargo build --release
+
+      # 7. 上传二进制为 Artifact
+      - name: Upload evsieve binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: evsieve-ubuntu24.04
+          path: evsieve-1.4.0/target/release/evsieve
+          if-no-files-found: error
